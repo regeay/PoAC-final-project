@@ -1,0 +1,5 @@
+int main() {
+    int a[80] = {getint(), 1};
+    int b[80] = {};
+    return a[0] + a[1] + a[79] + b[40];
+}

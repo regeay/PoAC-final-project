@@ -83,8 +83,10 @@ stmt
     | RETURN exp? SEMICOLON                            # returnStmt
     ;
 
+// Include comparisons and short-circuit operators in parenthesized and
+// value expressions as well as in the outer condition.
 exp
-    : addExp
+    : lOrExp
     ;
 
 cond

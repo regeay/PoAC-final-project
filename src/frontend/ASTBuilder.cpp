@@ -278,7 +278,7 @@ std::any ASTBuilder::visitReturnStmt(SysYParser::ReturnStmtContext *ctx) {
 // ---------------------------------------------------------------------------
 
 std::any ASTBuilder::visitExp(SysYParser::ExpContext *ctx) {
-  return visit(ctx->addExp());
+  return visit(ctx->lOrExp());
 }
 
 std::any ASTBuilder::visitCond(SysYParser::CondContext *ctx) {

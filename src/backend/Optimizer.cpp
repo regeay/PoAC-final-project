@@ -103,19 +103,6 @@ predecessorEdges(ir::Function *fn) {
   return preds;
 }
 
-// Replaces the branch destinations of every block that can reach `from` by
-// `to`.
-void redirectPredecessors(ir::Function *fn, ir::Block *from, ir::Block *to) {
-  for (ir::Block *block : fn->blocks) {
-    ir::Instruction *term = block->terminator();
-    if (!term)
-      continue;
-    for (ir::Block *&succ : term->blocks)
-      if (succ == from)
-        succ = to;
-  }
-}
-
 // Rewrites the operands of a phi node in place.
 void setPhiEntries(ir::Instruction *phi, std::vector<ir::Value *> operands,
                    std::vector<ir::Block *> blocks) {
@@ -186,35 +173,40 @@ void scrubPhis(ir::Function *fn) {
 
 bool simplifyCFG(ir::Function *fn, ir::Module &module) {
   bool changed = false;
-  for (unsigned round = 0;; ++round) {
-    if (round > 1000)
-      break;
+  // Each round eliminates at least one conditional branch or one block.
+  for (;;) {
+    bool progress = false;
     ir::removeUnreachableBlocks(fn);
     scrubPhis(fn);
 
     // Branches on a constant, and branches with both ways alike.
     for (ir::Block *block : fn->blocks) {
       ir::Instruction *term = block->terminator();
-      if (!term || term->op != ir::Opcode::CondBr ||
-          term->blocks[0] == term->blocks[1])
+      if (!term || term->op != ir::Opcode::CondBr)
         continue;
       const ir::ConstantInt *cond = constantOf(term->operand(0));
-      if (!cond)
+      if (!cond && term->blocks[0] != term->blocks[1])
         continue;
       ir::Instruction *br =
           module.createInstruction(ir::Opcode::Br, module.voidTy);
-      br->blocks = {cond->value ? term->blocks[0] : term->blocks[1]};
+      br->blocks = {term->blocks[cond && !cond->value ? 1 : 0]};
       replaceInstruction(module, term, nullptr); // no one uses a branch
       block->insts.push_back(br);
       br->parent = block;
+      progress = true;
+    }
+    // Remove stale phi inputs before merging. Otherwise the removed edge
+    // and the retargeted edge can appear to have the same predecessor.
+    if (progress) {
+      changed = true;
+      continue;
     }
 
-    const std::map<ir::Block *, std::vector<ir::Block *>> preds =
-        predecessorEdges(fn);
+    // Keep the incoming edges current as blocks disappear. Rebuilding the
+    // whole graph after each individual merge is quadratic on long chains.
+    auto preds = predecessorEdges(fn);
 
-    // A block with one predecessor ends up in that predecessor, unless the
-    // predecessor has a choice to make and the block has phis of its own
-    // that would need inverting.  Merging a phi-less block is always safe.
+    // Merge a block reached only by an unconditional jump into its predecessor.
     for (size_t i = 1; i < fn->blocks.size(); ++i) {
       ir::Block *block = fn->blocks[i];
       const auto at = preds.find(block);
@@ -244,27 +236,32 @@ bool simplifyCFG(ir::Function *fn, ir::Module &module) {
       for (ir::Instruction *phi : phis)
         replaceInstruction(module, phi, phi->operand(0));
       // The phis of the successors now come from the predecessor.
-      for (ir::Block *succ : successorsOf(block->terminator()))
+      for (ir::Block *succ : successorsOf(block->terminator())) {
+        auto &edges = preds.at(succ);
+        std::replace(edges.begin(), edges.end(), block, pred);
         for (ir::Instruction *inst : succ->insts) {
           if (inst->op != ir::Opcode::Phi)
             break;
           retargetPhi(inst, block, {pred});
         }
+      }
       replaceInstruction(module, pred->terminator(), nullptr);
       pred->insts.insert(pred->insts.end(), block->insts.begin(),
                          block->insts.end());
-      for (ir::Instruction *inst : pred->insts)
+      for (ir::Instruction *inst : block->insts)
         inst->parent = pred;
       for (ir::Block *&succ : pred->terminator()->blocks)
         if (succ == block)
           succ = pred; // the block's own loop now belongs to its predecessor
       block->insts.clear();
       fn->blocks.erase(fn->blocks.begin() + static_cast<long>(i));
-      changed = true;
-      break;
+      --i;
+      progress = true;
     }
-    if (changed)
+    if (progress) {
+      changed = true;
       continue;
+    }
 
     // An empty block that only jumps lets the predecessors jump directly.
     for (size_t i = 1; i < fn->blocks.size(); ++i) {
@@ -305,13 +302,20 @@ bool simplifyCFG(ir::Function *fn, ir::Module &module) {
           break;
         retargetPhi(inst, block, at->second);
       }
-      redirectPredecessors(fn, block, target);
+      for (ir::Block *pred : at->second) {
+        auto &destinations = pred->terminator()->blocks;
+        std::replace(destinations.begin(), destinations.end(), block, target);
+      }
+      auto &edges = preds.at(target);
+      edges.erase(std::remove(edges.begin(), edges.end(), block), edges.end());
+      edges.insert(edges.end(), at->second.begin(), at->second.end());
       eraseBlock(fn, block);
-      changed = true;
-      break;
+      --i;
+      progress = true;
     }
-    if (!changed)
+    if (!progress)
       break;
+    changed = true;
   }
   scrubPhis(fn);
   return changed;
@@ -861,11 +865,14 @@ Object resolveObject(const ir::Value *pointer) {
         }
         indices.push_back(index->sval());
       }
-      if (allConstant) {
+      // A dynamic index loses the offset, not the underlying object.
+      // In particular, a[i] can alias a[0] even for a non-escaping array.
+      if (allConstant && object.constant)
         object.offset += ir::gepConstantOffset(inst->srcTy, indices);
-        v = inst->operand(0);
-        continue;
-      }
+      else
+        object.constant = false;
+      v = inst->operand(0);
+      continue;
     }
     break;
   }
@@ -1044,7 +1051,7 @@ private:
         return false;
       return true;
     }
-    if (!a.constant || !b.constant)
+    if (!a.constant || !b.constant || sizeA == INT64_MAX || sizeB == INT64_MAX)
       return true;
     return a.offset < b.offset + sizeB && b.offset < a.offset + sizeA;
   }

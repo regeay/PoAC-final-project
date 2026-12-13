@@ -1,0 +1,11 @@
+int reduce(int x, int y) {
+    while (x && y) {
+        if (y > x) y = y % x;
+        else x = x % y;
+    }
+    if (x) return x;
+    return y;
+}
+int main() {
+    return reduce(126, 84);
+}

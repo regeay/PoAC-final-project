@@ -145,20 +145,18 @@ void IRGenerator::genGlobalDecl(Decl &decl) {
     ir::Type *type = nullptr;
     if (dims.empty()) {
       type = module_.i32Ty;
-      const int32_t value = def.hasInit ? *evalConst(def.flatInit[0]) : 0;
+      const int32_t value =
+          def.hasInit && def.flatInit[0] ? *evalConst(def.flatInit[0]) : 0;
       init = builder_.i32(value);
     } else {
       type = irArrayType(dims);
-      std::vector<int32_t> values;
-      if (decl.isConst()) {
-        values = symbol->elems;
-      } else if (def.hasInit) {
-        values = *constantValues(def);
-      } else {
-        values.assign(static_cast<size_t>(def.type->elementCount()), 0);
-      }
       size_t cursor = 0;
-      init = buildArrayConstant(dims, values, cursor);
+      if (!def.hasInit)
+        init = module_.getZeroInit(type);
+      else if (decl.isConst())
+        init = buildArrayConstant(dims, symbol->elems, cursor);
+      else
+        init = buildArrayConstant(dims, *constantValues(def), cursor);
     }
     symbol->ptr = builder_.defineGlobal(def.name, type, init, decl.isConst());
   }
@@ -216,7 +214,9 @@ void IRGenerator::genLocalDecl(Decl &decl) {
     if (!def.hasInit)
       continue;
     if (dims.empty()) {
-      builder_.createStore(genExpr(*def.flatInit[0]), symbol->ptr);
+      Expr *expr = def.flatInit[0];
+      builder_.createStore(expr ? genExpr(*expr) : builder_.i32(0),
+                           symbol->ptr);
       continue;
     }
     genLocalArrayInit(def);
@@ -231,8 +231,12 @@ void IRGenerator::genLocalArrayInit(const VarDef &def) {
   const int64_t bytes = static_cast<int64_t>(count) * 4;
 
   if (auto values = constantValues(def)) {
-    // Every element is known at compile time: copy a private constant table
-    // into the array, which also supplies the zeros.
+    // Avoid materializing and copying a large, entirely zero table.
+    if (std::all_of(values->begin(), values->end(),
+                    [](int32_t v) { return v == 0; })) {
+      builder_.createMemSet(base, 0, builder_.i32(bytes));
+      return;
+    }
     ir::GlobalVariable *table = defineArrayConstant(def, *values);
     builder_.createMemCpy(base, table, builder_.i32(bytes));
     return;

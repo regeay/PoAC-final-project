@@ -127,7 +127,8 @@ bool emitGlobals(const ir::Module &module, const TargetInfo &target,
     std::string line = width == 4 ? "ALIGN 4\n" : width == 2 ? "ALIGN 2\n" : "";
 
     std::vector<const ir::Value *> values;
-    if (!flatten(g->init, width, values))
+    if (g->init->vkind != ir::ValueKind::ConstantZero &&
+        !flatten(g->init, width, values))
       return false;
     bool zero = true;
     for (const ir::Value *v : values)
@@ -161,17 +162,17 @@ void appendHelpers(const TargetInfo &target, std::string &code) {
     code += R"(; void *memset(void *dst, int c, unsigned n)
 _bagel$memset PROC
   push edi
-  mov edi, DWORD PTR [esp+12]
-  xor eax, eax
-  mov al, BYTE PTR [esp+16]
-  mov ecx, DWORD PTR [esp+20]
+  mov edi, DWORD PTR [esp+8]
+  movzx eax, BYTE PTR [esp+12]
+  imul eax, eax, 01010101h
+  mov ecx, DWORD PTR [esp+16]
   mov edx, ecx
   shr ecx, 2
   and edx, 3
   rep stosd
   mov ecx, edx
   rep stosb
-  mov eax, DWORD PTR [esp+12]
+  mov eax, DWORD PTR [esp+8]
   pop edi
   ret
 _bagel$memset ENDP

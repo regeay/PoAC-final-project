@@ -156,7 +156,7 @@ void sysyparserParserInitialize() {
   	8,0,0,232,239,5,32,0,0,233,235,5,9,0,0,234,236,3,32,16,0,235,234,1,0,
   	0,0,235,236,1,0,0,0,236,237,1,0,0,0,237,239,5,32,0,0,238,204,1,0,0,0,
   	238,210,1,0,0,0,238,213,1,0,0,0,238,214,1,0,0,0,238,223,1,0,0,0,238,229,
-  	1,0,0,0,238,231,1,0,0,0,238,233,1,0,0,0,239,31,1,0,0,0,240,241,3,50,25,
+    1,0,0,0,238,231,1,0,0,0,238,233,1,0,0,0,239,31,1,0,0,0,240,241,3,58,29,
   	0,241,33,1,0,0,0,242,243,3,58,29,0,243,35,1,0,0,0,244,251,5,33,0,0,245,
   	246,5,29,0,0,246,247,3,32,16,0,247,248,5,30,0,0,248,250,1,0,0,0,249,245,
   	1,0,0,0,250,253,1,0,0,0,251,249,1,0,0,0,251,252,1,0,0,0,252,37,1,0,0,
@@ -1964,8 +1964,8 @@ SysYParser::ExpContext::ExpContext(ParserRuleContext *parent, size_t invokingSta
   : ParserRuleContext(parent, invokingState) {
 }
 
-SysYParser::AddExpContext* SysYParser::ExpContext::addExp() {
-  return getRuleContext<SysYParser::AddExpContext>(0);
+SysYParser::LOrExpContext* SysYParser::ExpContext::lOrExp() {
+  return getRuleContext<SysYParser::LOrExpContext>(0);
 }
 
 
@@ -1995,7 +1995,7 @@ SysYParser::ExpContext* SysYParser::exp() {
   try {
     enterOuterAlt(_localctx, 1);
     setState(240);
-    addExp(0);
+    lOrExp(0);
    
   }
   catch (RecognitionException &e) {

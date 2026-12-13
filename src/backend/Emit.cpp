@@ -140,8 +140,13 @@ public:
     uint8_t all = 0;
     for (Reg r : AllocRegs)
       all = static_cast<uint8_t>(all | regBit(r));
-    free_ = static_cast<uint8_t>(all & ~(mi.liveOut | operands));
-    stealable_ = static_cast<uint8_t>(mi.liveOut & ~operands);
+    // Callee-saved registers omitted from the prologue still belong to
+    // the caller. Borrow them only with a matching push/pop.
+    uint8_t available = VolatileMask;
+    for (unsigned i = 0; i < frame_.savedCount; ++i)
+      available |= regBit(frame_.saved[i]);
+    free_ = static_cast<uint8_t>(available & ~(mi.liveOut | operands));
+    stealable_ = static_cast<uint8_t>(all & ~(free_ | operands));
     stolen_.clear();
 
     switch (mi.op) {
@@ -349,7 +354,7 @@ public:
         x.pred = pred;
         emit(X86::Op::Movzx8, def, def);
       } else {
-        const Reg s = scratch(ByteRegs);
+        const Reg s = scratch(static_cast<uint8_t>(~ByteRegs));
         X86 &x = emit(X86::Op::Setcc, MO::preg(s));
         x.pred = pred;
         emit(X86::Op::Movzx8, MO::preg(s), MO::preg(s));
@@ -360,6 +365,8 @@ public:
     case Op::Jcc: {
       const ir::CmpPred pred =
           compare(source(mi.uses[0]), source(mi.uses[1]), mi.pred);
+      // Pop preserves the flags and must run on both outgoing paths.
+      restoreScratch();
       X86 &x = emit(X86::Op::Jcc);
       x.pred = pred;
       x.target = mi.target;
@@ -445,12 +452,16 @@ public:
       emit(X86::Op::Int3);
       break;
     }
-    // What was saved for the instruction comes back.
-    for (auto it = stolen_.rbegin(); it != stolen_.rend(); ++it)
-      emit(X86::Op::Pop, MO::preg(*it));
+    restoreScratch();
   }
 
 private:
+  void restoreScratch() {
+    for (auto it = stolen_.rbegin(); it != stolen_.rend(); ++it)
+      emit(X86::Op::Pop, MO::preg(*it));
+    stolen_.clear();
+  }
+
   X86 &emit(X86::Op op, MO dst = MO::none(), MO src = MO::none()) {
     X86 x;
     x.op = op;
@@ -931,12 +942,9 @@ bool emitFunction(ir::Module &module, ir::Function &fn, TargetInfo &target,
     return false;
   }
 
-  std::string signature =
-      "; " + typeName(fn.returnType()) + " @" + fn.name + "(";
-  for (size_t i = 0; i < fn.type->params.size(); ++i)
-    signature += (i ? ", " : "") + typeName(fn.type->params[i]);
-  signature += ")";
-  out += signature + "\n";
+  // Assemblers impose a line limit even on comments.
+  out += "; @" + fn.name.substr(0, 128) + " (" +
+         std::to_string(fn.type->params.size()) + " parameters)\n";
   out += target.symbols[target.symbol(&fn)].name + " PROC\n";
 
   std::vector<int> label(count);

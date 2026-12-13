@@ -87,40 +87,24 @@ void SemanticAnalyzer::flattenInit(const Type *type, InitVal &init,
     return;
   }
 
-  const Type *elem = type->elem;
-  const int64_t slots = type->count;
-  const int64_t size = elem->elementCount(); // int elements per sub-object
-  int64_t slot = 0;                          // next sub-object of this array
-  size_t i = 0;                              // next initializer item
-  while (i < init.items.size()) {
-    InitVal &item = *init.items[i];
-    if (slot >= slots) {
-      diag.error(item.line, 1,
+  // Position in scalar elements. A braced item initializes the largest
+  // subobject starting here, even in the middle of an unbraced outer row.
+  const int64_t total = type->elementCount();
+  int64_t pos = 0;
+  for (auto &item : init.items) {
+    if (pos >= total) {
+      diag.error(item->line, 1,
                  "too many initializers for '" + typeName(type) + "'");
       return;
     }
-    if (item.isList) {
-      // A braced item initializes the next sub-object completely.
-      flattenInit(elem, item, base + slot * size, out);
-      ++slot;
-      ++i;
-      continue;
+    const Type *part = types.intTy;
+    if (item->isList) {
+      part = type->elem;
+      while (part->isArray() && pos % part->elementCount() != 0)
+        part = part->elem;
     }
-    if (elem->isInt()) {
-      flattenInit(elem, item, base + slot * size, out);
-      ++slot;
-      ++i;
-      continue;
-    }
-    // A scalar item after an array item fills the next int element in
-    // row-major order, until the sub-object is full or a brace appears.
-    int64_t k = 0;
-    while (i < init.items.size() && !init.items[i]->isList && k < size) {
-      flattenInit(types.intTy, *init.items[i], base + slot * size + k, out);
-      ++i;
-      ++k;
-    }
-    ++slot;
+    flattenInit(part, *item, base + pos, out);
+    pos += part->elementCount();
   }
 }
 

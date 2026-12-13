@@ -1,0 +1,6 @@
+int main() {
+    int a = 7, result = 8;
+    if (a == 7) result = 13;
+    if (a < 3) result = 2;
+    return result;
+}

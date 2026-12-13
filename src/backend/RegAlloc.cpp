@@ -67,11 +67,6 @@ public:
       std::sort(succs_[b].begin(), succs_[b].end());
       succs_[b].erase(std::unique(succs_[b].begin(), succs_[b].end()),
                       succs_[b].end());
-      // A block is not its own successor: what is live at its end does not
-      // depend on the values live at its start.
-      succs_[b].erase(std::remove(succs_[b].begin(), succs_[b].end(),
-                                  static_cast<unsigned>(b)),
-                      succs_[b].end());
     }
 
     computeLiveness(count);
@@ -182,7 +177,7 @@ private:
   // The operand positions at which an instruction reads a register.
   static uint32_t readAt(const MI &mi, unsigned v) {
     uint32_t mask = 0;
-    for (unsigned i = 0; i < mi.uses.size(); ++i) {
+    for (unsigned i = 0; i < mi.uses.size() && i < 32; ++i) {
       const MO &use = mi.uses[i];
       if ((use.isVReg() && use.reg == v) ||
           (use.isMem() && (use.base == v || use.index == v)))
@@ -267,7 +262,7 @@ private:
       if (def) {
         if (def->defHint != NoReg)
           wanted[count++] = def->defHint;
-        for (unsigned i = 0; i < def->uses.size() && count < 3; ++i)
+        for (unsigned i = 0; i < def->uses.size() && i < 32 && count < 3; ++i)
           if ((def->coalesce >> i) & 1u) {
             const MO &use = def->uses[i];
             if (use.isVReg() && use.reg != v &&
