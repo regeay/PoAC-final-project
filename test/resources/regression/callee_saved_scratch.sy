@@ -1,0 +1,31 @@
+int f(int a, int b) { return (a * 3 + b) % 997; }
+
+int main() {
+  int v0 = 50, v1 = 63, v2 = 42, v3 = 21;
+  int v4 = 97, v5 = 72, v6 = 44, v7 = 63;
+  int i = 0;
+  while (i < 4) {
+    v4 = (v1 + v6) % 997;
+    v2 = (v2 * v4) % 997;
+    v0 = f(v0, v7);
+    v6 = (v7 * v1) % 997;
+    i = i + 1;
+  }
+  putint(v0);
+  putch(32);
+  putint(v1);
+  putch(32);
+  putint(v2);
+  putch(32);
+  putint(v3);
+  putch(32);
+  putint(v4);
+  putch(32);
+  putint(v5);
+  putch(32);
+  putint(v6);
+  putch(32);
+  putint(v7);
+  putch(32);
+  return 0;
+}

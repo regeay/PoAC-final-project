@@ -110,6 +110,8 @@ public:
 
   bool failed() const { return failed_; }
 
+  uint8_t scratchRegisters() const { return scratchRegisters_; }
+
   void prologue() {
     emit(X86::Op::Push, MO::preg(EBP));
     emit(X86::Op::Mov, MO::preg(EBP), MO::preg(ESP));
@@ -477,6 +479,7 @@ private:
     for (Reg r : AllocRegs)
       if (candidates & regBit(r)) {
         free_ = static_cast<uint8_t>(free_ & ~regBit(r));
+        scratchRegisters_ = static_cast<uint8_t>(scratchRegisters_ | regBit(r));
         return r;
       }
     const uint8_t victims = static_cast<uint8_t>(stealable_ & ~exclude);
@@ -646,6 +649,7 @@ private:
   const Frame &frame_;
   uint8_t free_ = 0;      // holds nothing live: free for the instruction
   uint8_t stealable_ = 0; // holds something live that is not an operand
+  uint8_t scratchRegisters_ = 0;
   std::vector<Reg> stolen_;
   bool failed_ = false;
 };
@@ -898,8 +902,20 @@ bool emitFunction(ir::Module &module, ir::Function &fn, TargetInfo &target,
     for (const MI &mi : block.insts)
       calls = calls || mi.op == MI::Op::Call;
   frame.bytes = -below + mfn.spillBytes;
+  // Expansion may use a free callee-saved register as a temporary even when
+  // no virtual register was assigned to it. Discover these before laying out
+  // the frame, so every return restores the caller's value.
+  uint8_t scratchRegisters = 0;
+  for (const MBlock &block : mfn.blocks) {
+    std::vector<X86> preview;
+    Expander expander(mfn, info, preview, frame);
+    for (const MI &mi : block.insts)
+      expander.expand(mi);
+    scratchRegisters =
+        static_cast<uint8_t>(scratchRegisters | expander.scratchRegisters());
+  }
   for (Reg r : {EBX, ESI, EDI}) {
-    bool used = false;
+    bool used = (scratchRegisters & regBit(r)) != 0;
     for (unsigned v = 8; v < info.size() && !used; ++v)
       used = info[v].reg == r;
     if (used)
