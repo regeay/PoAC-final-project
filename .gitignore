@@ -1,4 +1,11 @@
+# Out-of-source CMake builds and editor compilation database
+/build/
+/build-*/
+/cmake-build-*/
+/compile_commands.json
+
 !/test/resources/functional/*.out
+!/test/resources/regression/*.out
 /project.zip
 __pycache__/
 /grammar/.antlr/
