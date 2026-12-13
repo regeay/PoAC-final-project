@@ -1,0 +1,31 @@
+int global[2][2][2] = {1, 2, {3, 4}, 5, 6, 7, 8};
+const int partial[2][2][2] = {1, 2, {}, 3, 4};
+int counter = 0;
+
+int next() {
+  counter = counter + 1;
+  return counter;
+}
+
+void show(int a[][2][2]) {
+  int i = 0;
+  while (i < 2) {
+    int j = 0;
+    while (j < 2) {
+      putarray(2, a[i][j]);
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+}
+
+int main() {
+  int local[2][2][2] = {next(), next(), {next(), next()},
+                       next(), next(), next(), next()};
+  const int value[2][2][2] = {1, 2, {3}, 4, 5, 6, 7};
+  show(global);
+  show(partial);
+  show(local);
+  show(value);
+  return 0;
+}

@@ -87,40 +87,30 @@ void SemanticAnalyzer::flattenInit(const Type *type, InitVal &init,
     return;
   }
 
+  size_t next = 0;
+  flattenInitElements(type, init, next, base, out);
+  if (next < init.items.size())
+    diag.error(init.items[next]->line, 1,
+               "too many initializers for '" + typeName(type) + "'");
+}
+
+void SemanticAnalyzer::flattenInitElements(const Type *type, InitVal &list,
+                                           size_t &next, int64_t base,
+                                           std::vector<Expr *> &out) {
   const Type *elem = type->elem;
-  const int64_t slots = type->count;
-  const int64_t size = elem->elementCount(); // int elements per sub-object
-  int64_t slot = 0;                          // next sub-object of this array
-  size_t i = 0;                              // next initializer item
-  while (i < init.items.size()) {
-    InitVal &item = *init.items[i];
-    if (slot >= slots) {
-      diag.error(item.line, 1,
-                 "too many initializers for '" + typeName(type) + "'");
-      return;
+  const int64_t size = elem->elementCount();
+  for (int64_t slot = 0; slot < type->count && next < list.items.size();
+       ++slot) {
+    InitVal &item = *list.items[next];
+    const int64_t offset = base + slot * size;
+    if (item.isList || elem->isInt()) {
+      flattenInit(elem, item, offset, out);
+      ++next;
+    } else {
+      // Without braces, fill this sub-array from the parent's list. A later
+      // braced item belongs to the next sub-object within this sub-array.
+      flattenInitElements(elem, list, next, offset, out);
     }
-    if (item.isList) {
-      // A braced item initializes the next sub-object completely.
-      flattenInit(elem, item, base + slot * size, out);
-      ++slot;
-      ++i;
-      continue;
-    }
-    if (elem->isInt()) {
-      flattenInit(elem, item, base + slot * size, out);
-      ++slot;
-      ++i;
-      continue;
-    }
-    // A scalar item after an array item fills the next int element in
-    // row-major order, until the sub-object is full or a brace appears.
-    int64_t k = 0;
-    while (i < init.items.size() && !init.items[i]->isList && k < size) {
-      flattenInit(types.intTy, *init.items[i], base + slot * size + k, out);
-      ++i;
-      ++k;
-    }
-    ++slot;
   }
 }
 

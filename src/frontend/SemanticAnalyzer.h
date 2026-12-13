@@ -49,6 +49,11 @@ private:
   void flattenInit(const Type *type, InitVal &init, int64_t base,
                    std::vector<Expr *> &out);
 
+  // Consume elements from a shared list when an array's braces are omitted.
+  // Inner braced lists still initialize sub-objects at their own level.
+  void flattenInitElements(const Type *type, InitVal &list, size_t &next,
+                           int64_t base, std::vector<Expr *> &out);
+
   TypeTable &types;
   Diagnostics &diag;
   SymbolTable symbols;
