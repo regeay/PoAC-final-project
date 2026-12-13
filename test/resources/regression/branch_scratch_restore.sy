@@ -1,0 +1,35 @@
+int out[6];
+
+void work(int p0, int p1, int p2, int p3, int p4, int p5, int q, int w) {
+  int v0 = p0 * 3 + 1;
+  int v1 = p1 * 3 + 1;
+  int v2 = p2 * 3 + 1;
+  int v3 = p3 * 3 + 1;
+  int v4 = p4 * 3 + 1;
+  int v5 = p5 * 3 + 1;
+  if (q < w) {
+    out[0] = v0;
+    out[1] = v1;
+    out[2] = v2;
+    out[3] = v3;
+    out[4] = v4;
+    out[5] = v5;
+    return;
+  } else {
+    out[0] = v5;
+    out[1] = v4;
+    out[2] = v3;
+    out[3] = v2;
+    out[4] = v1;
+    out[5] = v0;
+    return;
+  }
+}
+
+int main() {
+  work(3, 4, 5, 6, 7, 8, 1, 2);
+  putarray(6, out);
+  work(3, 4, 5, 6, 7, 8, 2, 1);
+  putarray(6, out);
+  return 0;
+}

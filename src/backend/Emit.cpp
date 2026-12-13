@@ -362,6 +362,9 @@ public:
     case Op::Jcc: {
       const ir::CmpPred pred =
           compare(source(mi.uses[0]), source(mi.uses[1]), mi.pred);
+      // Both successors need the saved values and balanced stack. POP keeps
+      // the comparison flags intact, so restore before taking either edge.
+      restoreScratchRegisters();
       X86 &x = emit(X86::Op::Jcc);
       x.pred = pred;
       x.target = mi.target;
@@ -448,11 +451,16 @@ public:
       break;
     }
     // What was saved for the instruction comes back.
-    for (auto it = stolen_.rbegin(); it != stolen_.rend(); ++it)
-      emit(X86::Op::Pop, MO::preg(*it));
+    restoreScratchRegisters();
   }
 
 private:
+  void restoreScratchRegisters() {
+    for (auto it = stolen_.rbegin(); it != stolen_.rend(); ++it)
+      emit(X86::Op::Pop, MO::preg(*it));
+    stolen_.clear();
+  }
+
   X86 &emit(X86::Op op, MO dst = MO::none(), MO src = MO::none()) {
     X86 x;
     x.op = op;
